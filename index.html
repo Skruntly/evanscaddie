@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<title>Evan's Caddie</title>
+<meta name="theme-color" content="#14502e" />
+<link rel="manifest" href="manifest.json" />
+<link rel="apple-touch-icon" href="icon-192.png" />
+<link rel="icon" href="icon-192.png" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #0b120d;
+    --panel: #121a14;
+    --panel-2: #1a2620;
+    --border: #2a3a30;
+    --text: #e9f1ea;
+    --text-dim: #93a89b;
+    --accent: #3fbf6f;
+    --accent-2: #2a8f52;
+    --warn: #ffb020;
+    --bad: #ff5c5c;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f2f6f3;
+      --panel: #ffffff;
+      --panel-2: #eaf2ec;
+      --border: #d7e2da;
+      --text: #142018;
+      --text-dim: #57685e;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; min-height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  #app { display: flex; flex-direction: column; min-height: 100dvh; }
+
+  header {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 14px; background: var(--panel); border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 20;
+  }
+  header h1 { font-size: 17px; margin: 0; flex: 1; }
+  header h1 span { color: var(--accent); }
+  .status { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-dim); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-dim); flex: none; }
+  .dot.good { background: var(--accent); }
+  .dot.bad { background: var(--bad); }
+  .dot.warn { background: var(--warn); }
+  .iconbtn {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 10px; font-size: 13px; cursor: pointer;
+  }
+  .iconbtn:hover { border-color: var(--accent); }
+
+  #map { height: 42vh; min-height: 240px; background: var(--panel-2); }
+
+  main { flex: 1; padding: 14px; display: flex; flex-direction: column; gap: 14px; max-width: 560px; width: 100%; margin: 0 auto; }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px;
+  }
+  .card h2 {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--text-dim); margin: 0 0 10px;
+  }
+
+  .distance-row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+  .distance-row .label { color: var(--text-dim); font-size: 13px; }
+  .distance-row .value { font-size: 14px; font-weight: 600; }
+  .distance-row.total .value { font-size: 22px; color: var(--accent); }
+  .distance-row.total .label { font-size: 13px; }
+
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .field { flex: 1; min-width: 120px; }
+  .field label { display: block; font-size: 12px; color: var(--text-dim); margin-bottom: 4px; }
+  select, input[type=number], input[type=text] {
+    width: 100%; background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 9px 10px; font-size: 14px;
+  }
+  .segmented { display: flex; gap: 6px; flex-wrap: wrap; }
+  .segmented button {
+    flex: 1; min-width: 70px; padding: 8px 6px; font-size: 12px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--panel-2); color: var(--text); cursor: pointer;
+  }
+  .segmented button.active { background: var(--accent-2); border-color: var(--accent); color: #fff; }
+
+  .rec-card { text-align: center; padding: 20px 14px; }
+  .rec-card .rec-club { font-size: 34px; font-weight: 700; color: var(--accent); }
+  .rec-card .rec-sub { font-size: 13px; color: var(--text-dim); margin-top: 4px; }
+  .rec-alt { display: flex; justify-content: center; gap: 20px; margin-top: 12px; font-size: 12px; color: var(--text-dim); }
+
+  .btn { width: 100%; padding: 12px; border-radius: 10px; border: none; background: var(--accent-2); color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
+  .btn:hover { background: var(--accent); }
+  .btn.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+
+  .photo-row { display: flex; align-items: center; gap: 10px; }
+  .photo-preview { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; border: 1px solid var(--border); display: none; }
+
+  .log-entry { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+  .log-entry:last-child { border-bottom: none; }
+  .log-entry .club { font-weight: 600; color: var(--accent); }
+  .log-entry .meta { color: var(--text-dim); font-size: 11px; }
+  .log-empty { color: var(--text-dim); font-size: 13px; text-align: center; padding: 10px 0; }
+
+  .hint { font-size: 12px; color: var(--text-dim); line-height: 1.5; }
+
+  #settingsOverlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 50;
+    display: none; align-items: flex-end; justify-content: center;
+  }
+  #settingsOverlay.open { display: flex; }
+  #settingsSheet {
+    background: var(--panel); border-radius: 16px 16px 0 0; padding: 16px; width: 100%; max-width: 560px;
+    max-height: 85vh; overflow-y: auto; border-top: 1px solid var(--border);
+  }
+  #settingsSheet h2 { margin-top: 0; }
+  .club-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+  .club-row label { flex: 1; font-size: 14px; }
+  .club-row input { width: 80px; text-align: right; }
+  .sheet-actions { display: flex; gap: 10px; margin-top: 14px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Evan's <span>Caddie</span></h1>
+    <div class="status">
+      <span class="dot" id="gpsDot"></span>
+      <span id="gpsLabel">locating…</span>
+    </div>
+    <button class="iconbtn" id="settingsBtn">Clubs</button>
+  </header>
+
+  <div id="map"></div>
+
+  <main>
+    <div class="hint" id="mapHint">Tap the map to drop the pin on the hole. Your position updates automatically from GPS.</div>
+
+    <div class="card">
+      <h2>Distance</h2>
+      <div class="distance-row">
+        <span class="label">Straight-line</span>
+        <span class="value" id="rawDistance">—</span>
+      </div>
+      <div class="distance-row">
+        <span class="label">Elevation adj.</span>
+        <span class="value" id="elevAdj">—</span>
+      </div>
+      <div class="distance-row">
+        <span class="label">Wind adj.</span>
+        <span class="value" id="windAdj">—</span>
+      </div>
+      <div class="distance-row">
+        <span class="label">Lie adj.</span>
+        <span class="value" id="lieAdj">—</span>
+      </div>
+      <div class="distance-row total">
+        <span class="label">Play distance</span>
+        <span class="value" id="playDistance">—</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Conditions</h2>
+      <div class="row">
+        <div class="field">
+          <label>Wind</label>
+          <select id="windDir">
+            <option value="0">Calm</option>
+            <option value="1">Into you</option>
+            <option value="-1">Behind you</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Wind speed (mph)</label>
+          <input type="number" id="windSpeed" value="0" min="0" max="50" />
+        </div>
+      </div>
+      <div style="margin-top:10px">
+        <label style="display:block;font-size:12px;color:var(--text-dim);margin-bottom:6px;">Lie</label>
+        <div class="segmented" id="lieSelect">
+          <button data-lie="tee" class="active">Tee</button>
+          <button data-lie="fairway">Fairway</button>
+          <button data-lie="rough">Rough</button>
+          <button data-lie="sand">Sand</button>
+          <button data-lie="trees">Trees</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card rec-card">
+      <h2 style="text-align:left">Recommended Club</h2>
+      <div class="rec-club" id="recClub">—</div>
+      <div class="rec-sub" id="recSub">Set your position and drop a pin to get a recommendation</div>
+      <div class="rec-alt" id="recAlt"></div>
+    </div>
+
+    <div class="card">
+      <h2>Shot Photo (optional)</h2>
+      <div class="photo-row">
+        <img id="photoPreview" class="photo-preview" alt="shot preview" />
+        <input type="file" id="photoInput" accept="image/*" capture="environment" style="flex:1" />
+      </div>
+      <div class="hint" style="margin-top:8px">Photo is just for your own reference on this shot — it stays in your phone's gallery and isn't uploaded anywhere.</div>
+    </div>
+
+    <button class="btn" id="logShotBtn">Log This Shot</button>
+
+    <div class="card">
+      <h2>Recent Shots</h2>
+      <div id="logList"><div class="log-empty">No shots logged yet</div></div>
+      <button class="btn secondary" id="clearLogBtn" style="margin-top:10px">Clear Log</button>
+    </div>
+  </main>
+</div>
+
+<div id="settingsOverlay">
+  <div id="settingsSheet">
+    <h2>Your Club Distances</h2>
+    <div class="hint" style="margin-bottom:10px">Enter your typical carry distance (yards) for each club. This drives the recommendation.</div>
+    <div id="clubList"></div>
+    <div class="sheet-actions">
+      <button class="btn secondary" id="closeSettingsBtn">Close</button>
+      <button class="btn" id="saveClubsBtn">Save</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function () {
+  const DEFAULT_CLUBS = [
+    ["Driver", 230], ["3-Wood", 210], ["5-Wood", 195], ["4-Iron", 180],
+    ["5-Iron", 170], ["6-Iron", 160], ["7-Iron", 150], ["8-Iron", 140],
+    ["9-Iron", 130], ["PW", 120], ["GW", 105], ["SW", 90], ["LW", 75]
+  ];
+
+  const state = {
+    clubs: loadClubs(),
+    me: null,        // {lat, lng}
+    pin: null,       // {lat, lng}
+    meElev: null,    // meters
+    pinElev: null,   // meters
+    lie: "tee",
+    log: loadLog()
+  };
+
+  function loadClubs() {
+    try {
+      const saved = JSON.parse(localStorage.getItem("caddie_clubs"));
+      if (Array.isArray(saved) && saved.length) return saved;
+    } catch (e) {}
+    return DEFAULT_CLUBS.map(c => ({ name: c[0], yards: c[1] }));
+  }
+  function saveClubs() { localStorage.setItem("caddie_clubs", JSON.stringify(state.clubs)); }
+
+  function loadLog() {
+    try {
+      const saved = JSON.parse(localStorage.getItem("caddie_log"));
+      if (Array.isArray(saved)) return saved;
+    } catch (e) {}
+    return [];
+  }
+  function saveLog() { localStorage.setItem("caddie_log", JSON.stringify(state.log.slice(0, 20))); }
+
+  // ---- Map setup ----
+  const map = L.map("map", { zoomControl: true }).setView([42.9634, -85.6681], 15); // fallback: Michigan
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 20,
+    attribution: "&copy; OpenStreetMap contributors"
+  }).addTo(map);
+
+  const meIcon = L.divIcon({ className: "", html: '<div style="width:16px;height:16px;border-radius:50%;background:#3fbf6f;border:2px solid #fff;box-shadow:0 0 4px rgba(0,0,0,0.4)"></div>', iconSize: [16,16] });
+  const pinIcon = L.divIcon({ className: "", html: '<div style="width:0;height:0;border-left:8px solid transparent;border-right:8px solid transparent;border-bottom:20px solid #ff5c5c;transform:translateY(-4px)"></div>', iconSize: [16,20] });
+
+  let meMarker = null;
+  let pinMarker = null;
+
+  map.on("click", (e) => {
+    state.pin = { lat: e.latlng.lat, lng: e.latlng.lng };
+    if (pinMarker) pinMarker.setLatLng(e.latlng); else pinMarker = L.marker(e.latlng, { icon: pinIcon }).addTo(map);
+    document.getElementById("mapHint").textContent = "Pin set. Tap again to move it.";
+    fetchElevationsAndRecompute();
+  });
+
+  // ---- Geolocation ----
+  const gpsDot = document.getElementById("gpsDot");
+  const gpsLabel = document.getElementById("gpsLabel");
+
+  if (!navigator.geolocation) {
+    gpsDot.className = "dot bad";
+    gpsLabel.textContent = "no GPS";
+  } else {
+    navigator.geolocation.watchPosition(
+      (pos) => {
+        gpsDot.className = "dot good";
+        gpsLabel.textContent = "GPS locked";
+        const wasFirst = !state.me;
+        state.me = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        const latlng = [state.me.lat, state.me.lng];
+        if (meMarker) meMarker.setLatLng(latlng); else meMarker = L.marker(latlng, { icon: meIcon }).addTo(map);
+        if (wasFirst) map.setView(latlng, 17);
+        recompute();
+      },
+      (err) => {
+        gpsDot.className = "dot bad";
+        gpsLabel.textContent = "GPS denied";
+      },
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
+    );
+  }
+
+  // ---- Elevation ----
+  async function fetchElevationsAndRecompute() {
+    if (!state.me || !state.pin) { recompute(); return; }
+    try {
+      const lats = `${state.me.lat},${state.pin.lat}`;
+      const lngs = `${state.me.lng},${state.pin.lng}`;
+      const res = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lngs}`);
+      const data = await res.json();
+      if (Array.isArray(data.elevation) && data.elevation.length === 2) {
+        state.meElev = data.elevation[0];
+        state.pinElev = data.elevation[1];
+      }
+    } catch (e) {
+      state.meElev = null;
+      state.pinElev = null;
+    }
+    recompute();
+  }
+
+  // ---- Math helpers ----
+  function haversineYards(a, b) {
+    const R = 6371000; // meters
+    const toRad = (d) => d * Math.PI / 180;
+    const dLat = toRad(b.lat - a.lat);
+    const dLng = toRad(b.lng - a.lng);
+    const lat1 = toRad(a.lat), lat2 = toRad(b.lat);
+    const h = Math.sin(dLat/2)**2 + Math.cos(lat1)*Math.cos(lat2)*Math.sin(dLng/2)**2;
+    const meters = 2 * R * Math.asin(Math.sqrt(h));
+    return meters * 1.09361;
+  }
+
+  const LIE_ADJ = { tee: 0, fairway: 0, rough: 7, sand: 12, trees: 5 };
+
+  function recompute() {
+    const rawDistanceEl = document.getElementById("rawDistance");
+    const elevAdjEl = document.getElementById("elevAdj");
+    const windAdjEl = document.getElementById("windAdj");
+    const lieAdjEl = document.getElementById("lieAdj");
+    const playDistanceEl = document.getElementById("playDistance");
+    const recClub = document.getElementById("recClub");
+    const recSub = document.getElementById("recSub");
+    const recAlt = document.getElementById("recAlt");
+
+    if (!state.me || !state.pin) {
+      rawDistanceEl.textContent = "—";
+      elevAdjEl.textContent = "—";
+      windAdjEl.textContent = "—";
+      lieAdjEl.textContent = "—";
+      playDistanceEl.textContent = "—";
+      recClub.textContent = "—";
+      recSub.textContent = state.me ? "Tap the map to drop the pin on the hole" : "Waiting for GPS…";
+      recAlt.innerHTML = "";
+      return;
+    }
+
+    const rawYards = haversineYards(state.me, state.pin);
+    rawDistanceEl.textContent = `${Math.round(rawYards)} yd`;
+
+    let elevYards = 0;
+    if (state.meElev != null && state.pinElev != null) {
+      const diffFeet = (state.pinElev - state.meElev) * 3.28084;
+      elevYards = diffFeet / 3; // rule of thumb: ~1 yard per 3ft of rise/fall
+      elevAdjEl.textContent = `${elevYards >= 0 ? "+" : ""}${Math.round(elevYards)} yd`;
+    } else {
+      elevAdjEl.textContent = "n/a";
+    }
+
+    const windDir = parseInt(document.getElementById("windDir").value, 10);
+    const windSpeed = parseFloat(document.getElementById("windSpeed").value) || 0;
+    let windYards = 0;
+    if (windDir === 1) windYards = windSpeed / 2;       // headwind adds more
+    else if (windDir === -1) windYards = -(windSpeed / 3); // tailwind helps less
+    windAdjEl.textContent = windYards === 0 ? "0 yd" : `${windYards >= 0 ? "+" : ""}${Math.round(windYards)} yd`;
+
+    const lieYards = LIE_ADJ[state.lie] || 0;
+    lieAdjEl.textContent = lieYards === 0 ? "0 yd" : `+${lieYards} yd`;
+
+    const playYards = rawYards + elevYards + windYards + lieYards;
+    playDistanceEl.textContent = `${Math.round(playYards)} yd`;
+
+    // find closest club
+    const sorted = [...state.clubs].filter(c => c.yards > 0).sort((a,b) => a.yards - b.yards);
+    if (!sorted.length) {
+      recClub.textContent = "—";
+      recSub.textContent = "Set up your club distances first";
+      recAlt.innerHTML = "";
+      return;
+    }
+    let best = sorted[0], bestIdx = 0;
+    let bestDiff = Math.abs(sorted[0].yards - playYards);
+    sorted.forEach((c, i) => {
+      const diff = Math.abs(c.yards - playYards);
+      if (diff < bestDiff) { bestDiff = diff; best = c; bestIdx = i; }
+    });
+    recClub.textContent = best.name;
+    recSub.textContent = `${best.yards} yd carry · play distance ${Math.round(playYards)} yd`;
+
+    const shorter = sorted[bestIdx - 1];
+    const longer = sorted[bestIdx + 1];
+    recAlt.innerHTML =
+      (shorter ? `<span>&larr; ${shorter.name} (${shorter.yards})</span>` : "") +
+      (longer ? `<span>${longer.name} (${longer.yards}) &rarr;</span>` : "");
+
+    state._lastPlayYards = playYards;
+    state._lastClub = best.name;
+  }
+
+  document.getElementById("windDir").addEventListener("change", recompute);
+  document.getElementById("windSpeed").addEventListener("input", recompute);
+
+  document.getElementById("lieSelect").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-lie]");
+    if (!btn) return;
+    state.lie = btn.dataset.lie;
+    document.querySelectorAll("#lieSelect button").forEach(b => b.classList.toggle("active", b === btn));
+    recompute();
+  });
+
+  // ---- Photo ----
+  const photoInput = document.getElementById("photoInput");
+  const photoPreview = document.getElementById("photoPreview");
+  photoInput.addEventListener("change", () => {
+    const file = photoInput.files[0];
+    if (!file) { photoPreview.style.display = "none"; return; }
+    const url = URL.createObjectURL(file);
+    photoPreview.src = url;
+    photoPreview.style.display = "block";
+  });
+
+  // ---- Log ----
+  function renderLog() {
+    const list = document.getElementById("logList");
+    if (!state.log.length) { list.innerHTML = '<div class="log-empty">No shots logged yet</div>'; return; }
+    list.innerHTML = state.log.map(entry => `
+      <div class="log-entry">
+        <div>
+          <div class="club">${entry.club}</div>
+          <div class="meta">${entry.lie} · wind ${entry.wind >= 0 ? "+" : ""}${entry.wind}yd · elev ${entry.elev >= 0 ? "+" : ""}${entry.elev}yd</div>
+        </div>
+        <div style="text-align:right">
+          <div>${entry.playYards} yd</div>
+          <div class="meta">${entry.time}</div>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  document.getElementById("logShotBtn").addEventListener("click", () => {
+    if (!state._lastClub) return;
+    state.log.unshift({
+      club: state._lastClub,
+      playYards: Math.round(state._lastPlayYards),
+      lie: state.lie,
+      wind: Math.round(parseFloat(document.getElementById("windAdj").textContent) || 0),
+      elev: Math.round(parseFloat(document.getElementById("elevAdj").textContent) || 0),
+      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    });
+    state.log = state.log.slice(0, 20);
+    saveLog();
+    renderLog();
+  });
+
+  document.getElementById("clearLogBtn").addEventListener("click", () => {
+    state.log = [];
+    saveLog();
+    renderLog();
+  });
+
+  // ---- Settings ----
+  const overlay = document.getElementById("settingsOverlay");
+  const clubList = document.getElementById("clubList");
+
+  function renderClubSettings() {
+    clubList.innerHTML = state.clubs.map((c, i) => `
+      <div class="club-row">
+        <label>${c.name}</label>
+        <input type="number" data-idx="${i}" value="${c.yards}" min="0" max="400" />
+      </div>
+    `).join("");
+  }
+
+  document.getElementById("settingsBtn").addEventListener("click", () => {
+    renderClubSettings();
+    overlay.classList.add("open");
+  });
+  document.getElementById("closeSettingsBtn").addEventListener("click", () => overlay.classList.remove("open"));
+  overlay.addEventListener("click", (e) => { if (e.target === overlay) overlay.classList.remove("open"); });
+
+  document.getElementById("saveClubsBtn").addEventListener("click", () => {
+    clubList.querySelectorAll("input[data-idx]").forEach(inp => {
+      const idx = parseInt(inp.dataset.idx, 10);
+      state.clubs[idx].yards = parseFloat(inp.value) || 0;
+    });
+    saveClubs();
+    overlay.classList.remove("open");
+    recompute();
+  });
+
+  // first-run prompt to set clubs
+  if (!localStorage.getItem("caddie_clubs")) {
+    setTimeout(() => {
+      renderClubSettings();
+      overlay.classList.add("open");
+    }, 600);
+  }
+
+  renderLog();
+  recompute();
+
+  // ---- PWA service worker ----
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
