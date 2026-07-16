@@ -1,4 +1,4 @@
-const CACHE = "evans-caddie-v1";
+const CACHE = "evans-caddie-v2";
 const SHELL = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (e) => {
@@ -13,10 +13,18 @@ self.addEventListener("activate", (e) => {
   self.clients.claim();
 });
 
+// Network-first for our own files, so app updates reach the phone as soon as it has
+// a connection. Falls back to the last cached copy only when offline.
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin) return; // let map tiles / APIs pass through to network
   e.respondWith(
-    caches.match(e.request).then((cached) => cached || fetch(e.request))
+    fetch(e.request)
+      .then((res) => {
+        const resClone = res.clone();
+        caches.open(CACHE).then((c) => c.put(e.request, resClone));
+        return res;
+      })
+      .catch(() => caches.match(e.request))
   );
 });
