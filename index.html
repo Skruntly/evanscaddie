@@ -121,9 +121,21 @@
     max-height: 85vh; overflow-y: auto; border-top: 1px solid var(--border);
   }
   #settingsSheet h2 { margin-top: 0; }
-  .club-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
-  .club-row label { flex: 1; font-size: 14px; }
-  .club-row input { width: 80px; text-align: right; }
+  .club-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+  .club-row .name-input { flex: 1; font-size: 14px; }
+  .club-row .yards-input { width: 70px; text-align: right; }
+  .club-row .removeBtn {
+    flex: none; width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--panel-2); color: var(--bad); font-size: 16px; line-height: 1; cursor: pointer;
+  }
+  .club-row .removeBtn:hover { border-color: var(--bad); }
+  .add-club-row { display: flex; gap: 8px; padding: 10px 0 4px; border-top: 1px dashed var(--border); margin-top: 8px; }
+  .add-club-row input.name-input { flex: 1; }
+  .add-club-row input.yards-input { width: 70px; text-align: right; }
+  .add-club-row button {
+    flex: none; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--accent-2); color: #fff; font-size: 13px; cursor: pointer;
+  }
   .sheet-actions { display: flex; gap: 10px; margin-top: 14px; }
 </style>
 </head>
@@ -224,8 +236,13 @@
 <div id="settingsOverlay">
   <div id="settingsSheet">
     <h2>Your Club Distances</h2>
-    <div class="hint" style="margin-bottom:10px">Enter your typical carry distance (yards) for each club. This drives the recommendation.</div>
+    <div class="hint" style="margin-bottom:10px">Enter your typical carry distance (yards) for each club. Don't have a club on the list? Remove it. Have one that's missing (2-Iron, 1-Wood, a hybrid, etc.)? Add it below.</div>
     <div id="clubList"></div>
+    <div class="add-club-row">
+      <input type="text" id="newClubName" class="name-input" placeholder="Club name (e.g. 2-Hybrid)" />
+      <input type="number" id="newClubYards" class="yards-input" placeholder="Yards" min="0" max="400" />
+      <button id="addClubBtn">Add</button>
+    </div>
     <div class="sheet-actions">
       <button class="btn secondary" id="closeSettingsBtn">Close</button>
       <button class="btn" id="saveClubsBtn">Save</button>
@@ -488,15 +505,51 @@
   // ---- Settings ----
   const overlay = document.getElementById("settingsOverlay");
   const clubList = document.getElementById("clubList");
+  let draftClubs = [];
 
   function renderClubSettings() {
-    clubList.innerHTML = state.clubs.map((c, i) => `
+    draftClubs = state.clubs.map(c => ({ name: c.name, yards: c.yards }));
+    renderClubRows();
+  }
+
+  function renderClubRows() {
+    clubList.innerHTML = draftClubs.map((c, i) => `
       <div class="club-row">
-        <label>${c.name}</label>
-        <input type="number" data-idx="${i}" value="${c.yards}" min="0" max="400" />
+        <input type="text" class="name-input" data-idx="${i}" data-field="name" value="${c.name}" />
+        <input type="number" class="yards-input" data-idx="${i}" data-field="yards" value="${c.yards}" min="0" max="400" />
+        <button type="button" class="removeBtn" data-idx="${i}" aria-label="Remove club">&times;</button>
       </div>
     `).join("");
   }
+
+  clubList.addEventListener("click", (e) => {
+    const btn = e.target.closest(".removeBtn");
+    if (!btn) return;
+    const idx = parseInt(btn.dataset.idx, 10);
+    draftClubs.splice(idx, 1);
+    renderClubRows();
+  });
+
+  clubList.addEventListener("input", (e) => {
+    const inp = e.target.closest("input[data-idx]");
+    if (!inp) return;
+    const idx = parseInt(inp.dataset.idx, 10);
+    if (inp.dataset.field === "name") draftClubs[idx].name = inp.value;
+    else draftClubs[idx].yards = parseFloat(inp.value) || 0;
+  });
+
+  document.getElementById("addClubBtn").addEventListener("click", () => {
+    const nameInp = document.getElementById("newClubName");
+    const yardsInp = document.getElementById("newClubYards");
+    const name = nameInp.value.trim();
+    const yards = parseFloat(yardsInp.value) || 0;
+    if (!name) { nameInp.focus(); return; }
+    draftClubs.push({ name, yards });
+    nameInp.value = "";
+    yardsInp.value = "";
+    renderClubRows();
+    clubList.scrollTop = clubList.scrollHeight;
+  });
 
   document.getElementById("settingsBtn").addEventListener("click", () => {
     renderClubSettings();
@@ -506,10 +559,9 @@
   overlay.addEventListener("click", (e) => { if (e.target === overlay) overlay.classList.remove("open"); });
 
   document.getElementById("saveClubsBtn").addEventListener("click", () => {
-    clubList.querySelectorAll("input[data-idx]").forEach(inp => {
-      const idx = parseInt(inp.dataset.idx, 10);
-      state.clubs[idx].yards = parseFloat(inp.value) || 0;
-    });
+    state.clubs = draftClubs
+      .map(c => ({ name: c.name.trim(), yards: c.yards }))
+      .filter(c => c.name.length > 0);
     saveClubs();
     overlay.classList.remove("open");
     recompute();
